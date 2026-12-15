@@ -265,6 +265,176 @@ Always consider provider capabilities before using provider-specific operations.
 8. Entity Framework Configurations
 9. Selecting a Database with Use()
 
+Foxtail uses `ConnectionConfigure` to define database connection settings. The configuration is passed to `Database.Imagine()` to create a `Database` instance.
+
+## 1.1 Connection Engines
+
+Foxtail currently supports two database engines:
+
+- `ConnectionEngine.SqlServer`
+- `ConnectionEngine.SQLite`
+
+```csharp
+using Foxtail.Connection;
+
+var engine = ConnectionEngine.SqlServer;
+```
+
+The selected engine determines which connection string builder and database connection implementation Foxtail uses.
+
+## 1.2 Connection Configuration
+
+`ConnectionConfigure` is a record containing the settings required to configure a database connection.
+
+### SQL Server Configuration
+
+```csharp
+var config = new ConnectionConfigure
+{
+    Engine = ConnectionEngine.SqlServer,
+    ServerAddress = "localhost",
+    ServerPort = 1433,
+    DatabaseName = "MyDatabase",
+
+    IntegratedSecurity = false,
+    Username = "sa",
+    Password = "your-password"
+};
+```
+
+Important properties:
+
+|          Property          | Description                                                                 |
+| :------------------------: | :-------------------------------------------------------------------------- |
+|          `Engine`          | Database engine. Required.                                                  |
+|      `ServerAddress`       | SQL Server address.                                                         |
+|        `ServerPort`        | Optional SQL Server port.                                                   |
+|        `DataSource`        | Alternative server address when `ServerAddress` is empty.                   |
+|       `DatabaseName`       | Initial database name.                                                      |
+|    `IntegratedSecurity`    | Enables integrated authentication.                                          |
+|         `Username`         | SQL Server username when integrated security is disabled.                   |
+|         `Password`         | SQL Server password.                                                        |
+|        `Encryption`        | Enables connection encryption.                                              |
+|  `TrustServerCertificate`  | Controls whether the server certificate is trusted without validation.      |
+|         `Pooling`          | Enables connection pooling.                                                 |
+| `MultipleActiveResultSets` | Enables Multiple Active Result Sets (MARS).                                 |
+|   `PersistSecurityInfo`    | Controls whether security information is retained in the connection string. |
+|      `CommandTimeout`      | SQL Server connection-string command timeout setting.                       |
+|     `ApplicationName`      | Application name supplied to SQL Server.                                    |
+
+If both `ServerAddress` and `DataSource` are provided, `ServerAddress` takes precedence.
+
+When `IntegratedSecurity` is `false`, `Username` must be provided.
+
+### SQLite Configuration
+
+```csharp
+var config = new ConnectionConfigure
+{
+    Engine = ConnectionEngine.SQLite,
+    DataSource = "data/app.db"
+};
+```
+
+For SQLite, `DataSource` specifies the database file or data source.
+
+The current SQLite connection builder uses `DataSource` to construct the connection string. The other SQL Server-specific configuration properties are not applied by this builder.
+
+## 1.3 Creating a Database Instance
+
+Use `Database.Imagine()` to create a database instance:
+
+```csharp
+using Foxtail.Connection;
+using Foxtail.Core;
+
+var config = new ConnectionConfigure
+{
+    Engine = ConnectionEngine.SqlServer,
+    ServerAddress = "localhost",
+    DatabaseName = "MyDatabase",
+    IntegratedSecurity = true
+};
+
+Database database = Database.Imagine(config);
+```
+
+An optional `DatabaseOptions` instance can be passed as the second argument:
+
+```csharp
+var database = Database.Imagine(config, options);
+```
+
+`Imagine()` builds the connection string and initializes the internal operation context. It does not expose a connection object directly.
+
+## 1.4 Selecting a Database
+
+A `Database` instance can be created with an initial database name through `ConnectionConfigure.DatabaseName`.
+
+Alternatively, use `Use()` to create an instance bound to another database:
+
+```csharp
+var database = Database.Imagine(config);
+
+var anotherDatabase = database.Use("AnotherDatabase");
+```
+
+`Use()` returns a new `Database` instance when the requested name differs from the current binding. The original instance remains unchanged.
+
+To check the current binding:
+
+```csharp
+bool isBound = database.IsBound;
+string? databaseName = database.DatabaseName;
+```
+
+- `IsBound` indicates whether a database name is selected.
+- `DatabaseName` returns the selected name, or `null` when the instance is not bound.
+
+For SQLite, the initial binding is derived from `DataSource`. For SQL Server, it is derived from `DatabaseName`.
+
+## 1.5 Database Target
+
+Use `Target()` to obtain a `DatabaseTarget` for the currently selected database:
+
+```csharp
+var target = database.Target();
+```
+
+A specific database name can also be supplied:
+
+```csharp
+var target = database.Target("AnotherDatabase");
+```
+
+If the instance has no selected database and no name is passed to `Target()`, Foxtail throws an `InvalidOperationException`.
+
+## 1.6 Connection Configuration Validation
+
+Foxtail validates several settings while building the connection string.
+
+**SQL Server:**
+- A server address or data source must be provided.
+- The port must be between `0` and `65535`, if specified.
+- The command timeout cannot be negative.
+- A username is required when integrated security is disabled.
+
+**SQLite:**
+- `DataSource` must not be null, empty, or whitespace.
+
+Invalid configuration values cause an exception during connection-string construction.
+
+## 1.7 Important Notes
+
+- `ConnectionConfigure` is immutable after initialization because its properties use `init`.
+- A `Database` instance represents a configured database context; it is not itself a permanently open connection.
+- `Use()` creates a database-bound instance without modifying the original instance.
+- Connection creation is handled internally by Foxtail.
+
+**Next:** 02. Database & Table Operations
+
+---
+
 # 02. Database Structure Operations
 
 1. Creating a Database
